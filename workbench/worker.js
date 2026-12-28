@@ -3,7 +3,7 @@ import { loadPyodide } from "./py/pyodide.mjs";
 const ready = (async () => { const py = await loadPyodide({ indexURL: new URL("./py/", import.meta.url).href }); await py.loadPackage(["numpy", "scipy", "pillow", "lxml", "typing-extensions"]); return py; })();
 ready.then(() => postMessage({ note: "python" }), e => postMessage({ note: "failed", text: String(e) }));
 
-const MARK = new TextEncoder().encode("67d83607ebd5");
+const MARK = new TextEncoder().encode("34c40c2e41ce");
 const PROGRAM = `
 import sys, io, os
 sys.path[:0] = ["/app/site", "/app"]
