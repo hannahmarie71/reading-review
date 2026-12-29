@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';connect-src 'self';worker-src 'self';media-src data:;img-src 'self' blob: data:;style-src 'unsafe-inline';script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';base-uri 'none';form-action 'none'">
+<title>Private page</title>
+<style id="gate">body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 28%,#1b525d,#0b252b 72%);color:#16282b;font:16px/1.5 "Segoe UI","Helvetica Neue","Noto Sans",system-ui,sans-serif}#f{background:#fffefb;border-radius:20px;padding:34px 36px 28px;width:min(430px,90vw);box-sizing:border-box;box-shadow:0 34px 100px #0009,inset 0 3px 0 #e6b654}#f h1{font:600 27px/1.2 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;margin:0 0 6px}#f p{margin:0 0 18px;color:#5a6968}#f label{display:block;font-weight:600;font-size:14.500px}#p{font:inherit;font-size:17px;width:100%;box-sizing:border-box;padding:10px 13px;border:1px solid #cdc8b9;border-radius:11px;margin:6px 0 11px;background:#fff}#p:focus{outline:none;border-color:#0b7285;box-shadow:0 0 0 3px #0b728529}#b{font:inherit;font-weight:600;background:linear-gradient(#0f8096,#0b7285);color:#fff;border:0;border-radius:11px;padding:11px 26px;cursor:pointer;width:100%}#b:hover{background:#095c6b}#b:disabled{opacity:.55;cursor:default}#f label.show{font-weight:400;margin-bottom:18px;color:#5a6968;accent-color:#0b7285}#say{margin:14px 0 0!important;min-height:24px}#say.bad{color:#a61e1e!important}#again{all:unset;cursor:pointer;text-decoration:underline;font-size:13.500px;color:#5a6968}progress{width:100%;accent-color:#0b7285}:focus-visible{outline:2px solid #0b7285;outline-offset:2px}</style></head>
+<body><form id="f"><h1>This page is private</h1><p>Enter the password you were sent.</p><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" autofocus>
+<label class="show"><input id="s" type="checkbox"> Show password</label><button id="b">Open</button><p id="say" role="status"></p><progress id="bar" max="1" value="0" hidden></progress><button type="button" id="again" hidden>Erase the changes kept in this browser and start again</button></form>
+<script>
+(() => {
+  "use strict";
+  const $ = i => document.getElementById(i), say = (t, bad) => { $("say").textContent = t; $("say").className = bad ? "bad" : ""; };
+  const OLD = "This browser is too old to open the page. Please use a current Chrome or Edge.";
+  if (!globalThis.crypto?.subtle || !globalThis.WebAssembly || !navigator.locks) { say(OLD, true); $("b").disabled = true; return; }
+  let failed = "";
+  const lost = () => toast("This browser is not keeping your changes. They will be lost when you close the page.", true);
+  const worker = new Worker("worker.js?v=44401266cd5a", { type: "module" }), wait = new Map(); let n = 0;
+  const ask = (job, m = {}, move = []) => new Promise((ok, no) => { wait.set(++n, [ok, no]); worker.postMessage({ ...m, job, id: n }, move); });
+  const stop = t => { failed = t; for (const [, no] of wait.values()) no(new Error(t)); wait.clear(); };
+  worker.onerror = () => stop("The program could not start in this browser. Reload the page, or use a current Chrome or Edge.");
+  worker.onmessage = ({ data: m }) => {
+    if (m.note === "failed") return stop("The program could not be loaded. Check the internet connection and reload the page.");
+    if (m.note === "unkept") return lost();
+    const w = wait.get(m.id); if (!w) return; wait.delete(m.id); m.bad ? w[1](new Error(m.bad)) : w[0](m.r);
+  };
+
+  // ---- the app asks its server for things in the usual way; the answers come from the program in this page ----
+  const mine = u => typeof u === "string" && /^\/(api|image)\//.test(u), real = globalThis.fetch.bind(globalThis);
+  // the pages of the book are files of their own, each fetched when it is turned to
+  let book = null, bookKey = null; const packed = new Set();
+  const bookPage = async n => {
+    const r = await real("book/" + book.files[n]); if (!r.ok) throw new Error("no page"); const d = new Uint8Array(await r.arrayBuffer());
+    bookKey ||= crypto.subtle.importKey("raw", Uint8Array.from(book.key.match(/../g), x => parseInt(x, 16)), "AES-GCM", false, ["decrypt"]);
+    return crypto.subtle.decrypt({ name: "AES-GCM", iv: d.subarray(0, 12) }, await bookKey, d.subarray(12));
+  };
+  const allPages = async () => { // the whole workbench is about to be packed: the book goes with it
+    const left = Object.keys(book.files).filter(n => !packed.has(n));
+    try { while (left.length) { const some = left.splice(0, 8), files = await Promise.all(some.map(async n => [n, await bookPage(n)])); await ask("pages", { files }, files.map(f => f[1])); some.forEach(n => packed.add(n)); } }
+    catch { throw new Error("The pages of the Bible history could not be fetched. Check the internet connection and try again."); }
+  };
+  const get = async (path, o = {}) => { const p = /^\/api\/book\/page\/(\d+)$/.exec(path)?.[1]; if (p && book?.files[p]) return { data: await bookPage(p), type: "image/webp", status: 200, name: "" }; if (path.startsWith("/api/takeaway")) await allPages(); return inside(path, o); };
+  const inside = async (path, o) => ask("ask", { path, method: o.method || "GET", headers: o.headers || {}, body: o.body === undefined ? null : await new Blob([o.body]).arrayBuffer() });
+  globalThis.fetch = async (u, o) => { if (!mine(u)) return real(u, o); const r = await get(u, o); return new Response(r.data, { status: r.status, headers: { "Content-Type": r.type } }); };
+  const pictures = new Map(), want = new WeakMap();
+  const picture = path => { let p = pictures.get(path); if (!p) { p = get(path).then(r => { if (r.status !== 200) throw new Error("no picture"); return URL.createObjectURL(new Blob([r.data], { type: r.type })); }); if (/^\/(image|api\/book\/page)\//.test(path)) { pictures.set(path, p); p.catch(() => pictures.delete(path)); } } return p; };
+  const show = (e, path, put) => { want.set(e, path); picture(path).then(u => { if (want.get(e) === path) put(u); }, () => { if (want.get(e) === path) e.dispatchEvent(new Event("error")); }); };
+  const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src"), attr = Element.prototype.setAttribute;
+  Object.defineProperty(HTMLImageElement.prototype, "src", { ...src, set(v) { if (mine(v)) show(this, v, u => src.set.call(this, u)); else { want.delete(this); src.set.call(this, v); } } });
+  Element.prototype.setAttribute = function (k, v) { if (k === "href" && this.localName === "image" && mine(v)) show(this, v, u => attr.call(this, k, u)); else attr.call(this, k, v); };
+  const click = HTMLAnchorElement.prototype.click;
+  const take = async path => { try { const r = await get(path); if (r.status !== 200) throw new Error(JSON.parse(new TextDecoder().decode(r.data)).error); const u = URL.createObjectURL(new Blob([r.data], { type: r.type })), a = document.createElement("a"); a.href = u; a.download = r.name || "download"; document.body.append(a); click.call(a); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); } catch (e) { toast(e.message, true); } };
+  HTMLAnchorElement.prototype.click = function () { const p = this.getAttribute("href"); if (mine(p)) take(p); else click.call(this); };
+  document.addEventListener("click", e => { const a = e.target.closest?.("a[href]"), p = a?.getAttribute("href"); if (mine(p)) { e.preventDefault(); take(p); } }, true);
+
+  // ---- opening ----
+  const NAME = "chinuk-pipa-workbench";
+  indexedDB.databases?.().then(l => { $("again") && ($("again").hidden = !l.some(d => d.name === NAME)); }, () => {});
+  $("again").onclick = () => { if (!confirm("Erase every change kept in this browser, and start again from the pages as first read?")) return; const q = indexedDB.deleteDatabase(NAME); q.onsuccess = () => { $("again").hidden = true; say("Erased. Enter the password to start again."); }; q.onerror = q.onblocked = () => say("Close the other tabs with this page first.", true); };
+  $("s").onchange = e => { $("p").type = e.target.checked ? "text" : "password"; };
+  let locked;
+  const load = () => locked ||= (async () => { // fetched while the password is being typed
+    const r = await real("data.bin?v=44401266cd5a"); if (!r.ok) throw new Error(); const all = +"31462532", out = new Uint8Array(all), rd = r.body.getReader(); let at = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; out.set(value, at); at += value.length; $("bar") && ($("bar").value = at / all); }
+    if (at !== all) throw new Error(); return out;
+  })();
+  // A page the browser kept from before an update does not fit the new files: fetch the new page, past the browser's copy, and open that.
+  const renew = async () => {
+    const r = await real(location.pathname, { cache: "reload" }), v = r.ok && /data\.bin\?v=(\w+)/.exec(await r.text())?.[1]; if (!v || v === "44401266cd5a") return false;
+    try { if (sessionStorage.renewed === v) return false; sessionStorage.renewed = v; } catch { return false; } // once, never in a circle
+    location.reload(); return true;
+  };
+  renew().catch(() => {}); load().catch(() => { locked = null; });
+  $("f").onsubmit = async e => {
+    e.preventDefault(); const typed = $("p").value.toLowerCase().replace(/[^a-z0-9]/g, ""); if (!typed) return say("Type the password first.", true);
+    const back = t => { $("b").disabled = false; $("bar").hidden = true; say(t, true); };
+    $("b").disabled = true; $("again").hidden = true; $("bar").hidden = false; say("Getting the workbench. The first time takes a minute…");
+    let d, bundle; try { d = await load(); } catch { locked = null; if (await renew().catch(() => false)) return say("The workbench was updated. One moment…"); return back("It could not be fetched. Check the internet connection and try again."); }
+    try {
+      const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(typed), "PBKDF2", false, ["deriveKey"]);
+      const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: d.subarray(0, 16), iterations: 1000000 }, k, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+      bundle = await crypto.subtle.decrypt({ name: "AES-GCM", iv: d.subarray(16, 28) }, key, d.subarray(28));
+    } catch { $("p").select(); return back("That password didn't work. Check it and try again."); }
+    navigator.locks.request(NAME, { ifAvailable: true }, async lock => {
+      if (!lock) return back("The workbench is already open in another tab. Use that one, or close it first.");
+      try {
+        if (failed) throw new Error(failed);
+        $("bar").removeAttribute("value"); say("Starting the workbench…");
+        const app = await ask("start", { bundle }, [bundle]), page = (book = app.book, new DOMParser()).parseFromString(app.html, "text/html");
+        page.querySelectorAll("script,link").forEach(x => x.remove()); $("gate").remove();
+        document.title = page.title; document.head.append(Object.assign(document.createElement("style"), { textContent: app.css }));
+        document.body.className = page.body.className; document.body.replaceChildren(...page.body.childNodes);
+        document.body.append(Object.assign(document.createElement("script"), { textContent: app.js }));
+        if (app.unkept) lost();
+        setTimeout(() => ask("warm").catch(() => {}), 1500);
+      } catch (x) { back(failed || "The workbench could not start: " + x.message); return; }
+      await new Promise(() => {}); // held until the tab closes, so that two tabs can't overwrite each other
+    });
+  };
+})();
+</script></body></html>
