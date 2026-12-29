@@ -3,7 +3,7 @@ import { loadPyodide } from "./py/pyodide.mjs";
 const ready = (async () => { const py = await loadPyodide({ indexURL: new URL("./py/", import.meta.url).href }); await py.loadPackage(["numpy", "scipy", "pillow", "lxml", "typing-extensions"]); return py; })();
 ready.then(() => postMessage({ note: "python" }), e => postMessage({ note: "failed", text: String(e) }));
 
-const MARK = new TextEncoder().encode("34c40c2e41ce");
+const MARK = new TextEncoder().encode("41dff50f3132");
 const PROGRAM = `
 import sys, io, os
 sys.path[:0] = ["/app/site", "/app"]
@@ -68,7 +68,7 @@ const jobs = {
     } catch (e) { throw new Error("the changes kept in this browser could not be read (" + e + "). They have not been altered."); }
     py.runPython(PROGRAM); call = py.globals.get("handle"); changed = py.globals.get("changed"); forget = py.globals.get("forget");
     const web = n => py.FS.readFile("/app/web/" + n, { encoding: "utf8" });
-    return { html: web("index.html"), css: web("style.css"), js: web("app.js") + "\n" + web("show.js").replace(/^"use strict";/, ""), unkept };
+    return { html: web("index.html"), css: web("style.css"), js: ["say.js", "app.js", "show.js"].map((f, i) => i ? web(f).replace(/^"use strict";/, "") : web(f)).join("\n"), unkept };
   },
   async warm() { py.runPython("srv.warm()"); await save(); return {}; },
   async ask({ method, path, headers, body }) {
