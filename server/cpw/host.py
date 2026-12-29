@@ -426,7 +426,8 @@ def make_host(master, port=8780, allow=(), site=None, listen="127.0.0.1"):
             f, kind = got
             n = f.stat().st_size
             self.send_response(200)
-            fresh = "public, max-age=31536000, immutable" if u.query.startswith("v=") else "no-cache"
+            # a file asked for with its version, or in the runtime folder named after its contents, never changes: kept for good
+            fresh = "public, max-age=31536000, immutable" if u.query.startswith("v=") or re.search(r"/py-[0-9a-f]{12}/", u.path) else "no-cache"
             for k, v in {"Content-Type": kind, "Content-Length": n, "Cache-Control": fresh, "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "Connection": "close"}.items():
                 self.send_header(k, str(v))
             self.end_headers()

@@ -1,9 +1,9 @@
 // Runs the workbench's own Python program inside the browser. The page asks it what it would ask the local server.
-import { loadPyodide } from "./py/pyodide.mjs";
-const ready = (async () => { const py = await loadPyodide({ indexURL: new URL("./py/", import.meta.url).href }); await py.loadPackage(["numpy", "scipy", "pillow", "lxml", "typing-extensions"]); return py; })();
+import { loadPyodide } from "./py-c16964f50a5d/pyodide.mjs";
+const ready = (async () => { const py = await loadPyodide({ indexURL: new URL("./py-c16964f50a5d/", import.meta.url).href }); await py.loadPackage(["numpy", "scipy", "pillow", "lxml", "typing-extensions"]); return py; })();
 ready.then(() => postMessage({ note: "python" }), e => postMessage({ note: "failed", text: String(e) }));
 
-const MARK = new TextEncoder().encode("c170ca3e2e65");
+const MARK = new TextEncoder().encode("d0a6abb5b832");
 const PROGRAM = `
 import sys, io, os
 sys.path[:0] = ["/app/site", "/app"]
