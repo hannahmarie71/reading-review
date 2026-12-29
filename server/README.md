@@ -12,4 +12,13 @@ Useful commands (inside the container):
     python -m cpw.host /data history 20
     python -m cpw.host /data take-back N
 
+## Automatic updates
+
+`update.sh` pulls from GitHub when there is something new, and restarts the workbench only when the server
+program changed. To run it every 5 minutes, type `crontab -e` and add this line (use your own folder):
+
+    */5 * * * * $HOME/workbench-site/server/update.sh >> $HOME/workbench-update.log 2>&1
+
+`workbench-update.log` then lists each update. Remove the line to stop.
+
 `password.txt` is never put in git (see `.gitignore`).
