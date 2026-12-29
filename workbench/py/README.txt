@@ -1,1 +1,0 @@
-Unmodified files of Pyodide 314.0.8 (Mozilla Public License 2.0, https://github.com/pyodide/pyodide) and packages built by it: numpy, scipy, Pillow, lxml, typing_extensions, each under its own open-source licence.
