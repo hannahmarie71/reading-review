@@ -13,7 +13,7 @@
   if (!globalThis.crypto?.subtle || !globalThis.WebAssembly || !navigator.locks) { say(OLD, true); $("b").disabled = true; return; }
   let failed = "";
   const lost = () => toast("This browser is not keeping your changes. They will be lost when you close the page.", true);
-  const worker = new Worker("worker.js?v=32d8eb1938e3", { type: "module" }), wait = new Map(); let n = 0;
+  const worker = new Worker("worker.js?v=27b35bc8a61e", { type: "module" }), wait = new Map(); let n = 0;
   const ask = (job, m = {}, move = []) => new Promise((ok, no) => { wait.set(++n, [ok, no]); worker.postMessage({ ...m, job, id: n }, move); });
   const stop = t => { failed = t; for (const [, no] of wait.values()) no(new Error(t)); wait.clear(); };
   worker.onerror = () => stop("The program could not start in this browser. Reload the page, or use a current Chrome or Edge.");
@@ -58,13 +58,13 @@
   $("s").onchange = e => { $("p").type = e.target.checked ? "text" : "password"; };
   let locked;
   const load = () => locked ||= (async () => { // fetched while the password is being typed
-    const r = await real("data.bin?v=32d8eb1938e3"); if (!r.ok) throw new Error(); const all = +"41759619", out = new Uint8Array(all), rd = r.body.getReader(); let at = 0;
+    const r = await real("data.bin?v=27b35bc8a61e"); if (!r.ok) throw new Error(); const all = +"41759680", out = new Uint8Array(all), rd = r.body.getReader(); let at = 0;
     for (;;) { const { done, value } = await rd.read(); if (done) break; out.set(value, at); at += value.length; $("bar") && ($("bar").value = at / all); }
     if (at !== all) throw new Error(); return out;
   })();
   // A page the browser kept from before an update does not fit the new files: fetch the new page, past the browser's copy, and open that.
   const renew = async () => {
-    const r = await real(location.pathname, { cache: "reload" }), v = r.ok && /data\.bin\?v=(\w+)/.exec(await r.text())?.[1]; if (!v || v === "32d8eb1938e3") return false;
+    const r = await real(location.pathname, { cache: "reload" }), v = r.ok && /data\.bin\?v=(\w+)/.exec(await r.text())?.[1]; if (!v || v === "27b35bc8a61e") return false;
     try { if (sessionStorage.renewed === v) return false; sessionStorage.renewed = v; } catch { return false; } // once, never in a circle
     location.reload(); return true;
   };
