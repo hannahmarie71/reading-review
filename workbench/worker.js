@@ -3,7 +3,7 @@ import { loadPyodide } from "./py/pyodide.mjs";
 const ready = (async () => { const py = await loadPyodide({ indexURL: new URL("./py/", import.meta.url).href }); await py.loadPackage(["numpy", "scipy", "pillow", "lxml", "typing-extensions"]); return py; })();
 ready.then(() => postMessage({ note: "python" }), e => postMessage({ note: "failed", text: String(e) }));
 
-const MARK = new TextEncoder().encode("e86eb90bc0c3");
+const MARK = new TextEncoder().encode("a5926d244983");
 const PROGRAM = `
 import sys, io, os
 sys.path[:0] = ["/app/site", "/app"]
@@ -12,7 +12,7 @@ from cpw.store import Store
 class Local:  # stands in for the network server: the page calls the request handler directly
     def __init__(self, address, handler): self.handler = handler
 sv.Server = Local
-store = Store("/data"); engine = sv.ShapeEngine(store); srv = sv.make_server(store, 0, engine)
+store = Store("/data"); store.straight = True; engine = sv.ShapeEngine(store); srv = sv.make_server(store, 0, engine)
 def handle(method, path, headers, body):
     got, h = {}, object.__new__(srv.handler)
     h.path, h.headers, h.rfile = path, {"Host": "localhost", "X-Workbench": "1", "Content-Length": str(len(body)), **headers}, io.BytesIO(body)
@@ -68,7 +68,7 @@ const jobs = {
     } catch (e) { throw new Error("the changes kept in this browser could not be read (" + e + "). They have not been altered."); }
     py.runPython(PROGRAM); call = py.globals.get("handle"); changed = py.globals.get("changed"); forget = py.globals.get("forget");
     const web = n => py.FS.readFile("/app/web/" + n, { encoding: "utf8" });
-    return { html: web("index.html"), css: web("style.css"), js: ["say.js", "app.js", "show.js", "film.js"].map((f, i) => i ? web(f).replace(/^"use strict";/, "") : web(f)).join("\n"), book: JSON.parse(py.FS.readFile("/app/book.json", { encoding: "utf8" })), unkept };
+    return { html: web("index.html"), css: web("style.css"), js: ["say.js", "app.js", "show.js", "film.js", "link.js"].map((f, i) => i ? web(f).replace(/^"use strict";/, "") : web(f)).join("\n"), book: JSON.parse(py.FS.readFile("/app/book.json", { encoding: "utf8" })), unkept };
   },
   async pages({ files }) { for (const [n, data] of files) py.FS.writeFile(`/app/cpw/book/${n.padStart(3, "0")}.webp`, new Uint8Array(data)); return {}; }, // for the copy the reader can download
   async warm() { py.runPython("srv.warm()"); await save(); return {}; },
