@@ -22,7 +22,7 @@ from pathlib import Path
 from .merge import merge
 
 PLACES = [f"Variant {i}" for i in range(1, 51)]
-KEY = re.compile(r"(word|picture):[^\x00-\x1f]{1,120}")
+KEY = re.compile(r"(word|picture):[^\x00-\x1f]{1,120}|title:D-[0-9A-Za-z_-]{1,60}")
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
 PRIVATE = ("Notes", "Source file", "Page / row")  # of a picture: names the reader's own pages; not shown to visitors
 LIMIT, PICTURE = 60_000_000, 6_000_000
@@ -63,10 +63,15 @@ def text_map(v):
 
 
 def check(key, v):
-    """Refuse anything that is not a word or a picture as the workbench makes them."""
+    """Refuse anything that is not a word, a picture or a passage name as the workbench makes them."""
     if not isinstance(key, str) or not KEY.fullmatch(key):
         raise Refused("That is not a word or a picture.")
     if v is None:
+        return
+    if key.startswith("title:"):
+        t = v.get("title") if isinstance(v, dict) and set(v) == {"title"} else None
+        if not (isinstance(t, str) and 0 < len(t) <= 200 and t == t.strip() and not re.search(r"[\x00-\x1f\x7f]", t)):
+            raise Refused("A change could not be read.")
         return
     ok = isinstance(v, dict) and text_map(v.get("fields")) and len(v["fields"]) <= 200
     if key.startswith("word:"):
@@ -146,16 +151,19 @@ class Master:
     def version(self, con):
         return con.execute("SELECT coalesce(max(version),0) FROM row").fetchone()[0]
 
-    def since(self, v, whole=True):
-        """Everything that changed after version v. whole=False: as visitors see it."""
+    def since(self, v, whole=True, titles=False):
+        """Everything that changed after version v. whole=False: as visitors see it. titles: with the names of passages too; a page older
+        than them does not ask, and could not take them in."""
         with self.open() as con:
-            rows = {r["key"]: json.loads(r["value"]) if r["value"] else None for r in con.execute("SELECT key,value FROM row WHERE version>? ORDER BY version,rowid", (v,)) if v or r["value"]}
+            rows = {r["key"]: json.loads(r["value"]) if r["value"] else None for r in con.execute("SELECT key,value FROM row WHERE version>? ORDER BY version,rowid", (v,))
+                    if (v or r["value"]) and (titles or not r["key"].startswith("title:"))}
             at, mark = self.version(con), self.mark(con)
             back = None if v else self.restored_at(con)
             if back is not None:  # every row as the copy that was put back had it, where it was changed since: what others did after the restore is not undone
                 before = {}
                 for r in con.execute("SELECT key,was FROM log WHERE version>? ORDER BY id", (back,)):
-                    before.setdefault(r["key"], json.loads(r["was"]) if r["was"] else None)
+                    if titles or not r["key"].startswith("title:"):
+                        before.setdefault(r["key"], json.loads(r["was"]) if r["was"] else None)
         if not whole:
             for k, r in [*rows.items(), *(before.items() if back is not None else ())]:
                 if r and k.startswith("picture:"):
@@ -169,9 +177,9 @@ class Master:
             r = con.execute("SELECT version FROM restore WHERE id=1").fetchone()
             return r[0] if r else None
 
-    def change(self, who, changes, first=False, sent=None, seen=None):
-        """sent: the number it was sent under; what comes twice is applied once. seen: the version the sender has; the answer tells everything since.
-        changes: [{key, was, now}]. first: only if the master is still empty. -> the rows as they are afterwards"""
+    def change(self, who, changes, first=False, sent=None, seen=None, titles=False):
+        """sent: the number it was sent under; what comes twice is applied once. seen: the version the sender has; the answer tells everything since
+        (titles: see `since`). changes: [{key, was, now}]. first: only if the master is still empty. -> the rows as they are afterwards"""
         for c in changes:
             if not isinstance(c, dict):
                 raise Refused("A change could not be read.")
@@ -181,7 +189,7 @@ class Master:
             v = self.version(con) + 1
             if sent:
                 if con.execute("SELECT 1 FROM sent WHERE id=?", (sent,)).fetchone():
-                    return self.since(seen or 0)
+                    return self.since(seen or 0, titles=titles)
                 con.execute("INSERT INTO sent VALUES(?,?)", (sent, now()))
             if first and v > 1:
                 raise Refused("The master has been started already.", 409)
@@ -201,7 +209,7 @@ class Master:
             for k, x in after.items():
                 if x != before[k]:
                     con.execute("INSERT INTO log(version,ts,who,key,was,now) VALUES(?,?,?,?,?,?)", (v, now(), who, k, pack(before[k]), pack(x)))
-            return dict(version=self.version(con), rows={**(self.since(seen)["rows"] if seen else {}), **after}, mark=self.mark(con), partial=False)
+            return dict(version=self.version(con), rows={**(self.since(seen, titles=titles)["rows"] if seen else {}), **after}, mark=self.mark(con), partial=False)
 
     @staticmethod
     def put(con, k, x, v):
@@ -235,9 +243,9 @@ class Master:
                 before.setdefault(k, p)
                 after[k] = x
 
-    def history(self, n=30):
+    def history(self, n=30, titles=True):
         with self.open() as con:
-            return [dict(r) for r in con.execute("SELECT * FROM log ORDER BY id DESC LIMIT ?", (n,))]
+            return [dict(r) for r in con.execute("SELECT * FROM log WHERE ? OR key NOT LIKE 'title:%' ORDER BY id DESC LIMIT ?", (titles, n))]
 
     def take_back(self, n, who="the keeper"):
         with self.open() as con:
@@ -445,7 +453,7 @@ def make_host(master, port=8780, allow=(), site=None, listen="127.0.0.1"):
                 since = q.get("since", "0")
                 if len(since) > 18:
                     raise Refused("That could not be read.")
-                return self.send(master.since(int(since) if since.isdigit() else 0, whole=bool(p)))
+                return self.send(master.since(int(since) if since.isdigit() else 0, whole=bool(p), titles=q.get("titles") == "1"))
             if m := re.fullmatch(r"/master/picture/([0-9a-f]{64})", u.path):
                 p = master.picture(m[1])
                 if p:
@@ -457,7 +465,7 @@ def make_host(master, port=8780, allow=(), site=None, listen="127.0.0.1"):
                     return self.send(dict(name=p["name"], numbers=n, version=master.version(con)))
             if u.path == "/master/history":
                 self.who()
-                return self.send(master.history(200))
+                return self.send(master.history(200, q.get("titles") == "1"))  # an older page could not show the name of a passage
             raise Refused("Not found.", 404)
 
         def post(self):
@@ -477,7 +485,7 @@ def make_host(master, port=8780, allow=(), site=None, listen="127.0.0.1"):
                 except Exception:
                     traceback.print_exc()  # a copy that fails must not cost anybody a change
                 sent, seen = v.get("id"), v.get("seen")
-                return self.send(master.change(p["name"], v["changes"], v.get("first") is True, sent if isinstance(sent, str) and len(sent) < 80 else None, seen if isinstance(seen, int) and 0 <= seen < 2 ** 62 else None))
+                return self.send(master.change(p["name"], v["changes"], v.get("first") is True, sent if isinstance(sent, str) and len(sent) < 80 else None, seen if isinstance(seen, int) and 0 <= seen < 2 ** 62 else None, v.get("titles") is True))
             raise Refused("Not found.", 404)
 
         def put(self):

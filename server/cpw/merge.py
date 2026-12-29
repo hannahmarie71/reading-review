@@ -1,6 +1,6 @@
 """How two changes to the same word or picture come together. Used by the workbench and by the server that holds the shared master.
 
-A row is a word {"fields", "seq"} or a picture {"word", "at", "fields", "sha"}; None means it is not there.
+A row is a word {"fields", "seq"}, a picture {"word", "at", "fields", "sha"} or the name of a passage {"title"}; None means it is not there.
 """
 
 
@@ -17,6 +17,8 @@ def merge(was, now, cur):
     if now is None:  # taken away: only if it is still what was taken away, so that nobody's later work goes with it
         return None if cur == was else cur
     if cur is None:
+        return now
+    if "title" in now:  # a passage name: the latest one wins
         return now
     if was is None:  # both have it as new: what is empty here never empties what is there
         was = {"fields": {}, **({"word": None, "at": []} if "at" in now else {})}
