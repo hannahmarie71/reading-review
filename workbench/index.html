@@ -13,7 +13,7 @@
   if (!globalThis.crypto?.subtle || !globalThis.WebAssembly || !navigator.locks) { say(OLD, true); $("b").disabled = true; return; }
   let failed = "";
   const lost = () => toast("This browser is not keeping your changes. They will be lost when you close the page.", true);
-  const worker = new Worker("worker.js?v=ef32f9f239b0", { type: "module" }), wait = new Map(); let n = 0;
+  const worker = new Worker("worker.js?v=840fa1d7d30a", { type: "module" }), wait = new Map(); let n = 0;
   const ask = (job, m = {}, move = []) => new Promise((ok, no) => { wait.set(++n, [ok, no]); worker.postMessage({ ...m, job, id: n }, move); });
   const stop = t => { failed = t; for (const [, no] of wait.values()) no(new Error(t)); wait.clear(); };
   worker.onerror = () => stop("The program could not start in this browser. Reload the page, or use a current Chrome or Edge.");
@@ -58,13 +58,13 @@
   $("s").onchange = e => { $("p").type = e.target.checked ? "text" : "password"; };
   let locked;
   const load = () => locked ||= (async () => { // fetched while the password is being typed
-    const r = await real("data.bin?v=ef32f9f239b0"); if (!r.ok) throw new Error(); const all = +"76178053", out = new Uint8Array(all), rd = r.body.getReader(); let at = 0;
+    const r = await real("data.bin?v=840fa1d7d30a"); if (!r.ok) throw new Error(); const all = +"45160469", out = new Uint8Array(all), rd = r.body.getReader(); let at = 0;
     for (;;) { const { done, value } = await rd.read(); if (done) break; out.set(value, at); at += value.length; $("bar") && ($("bar").value = at / all); }
     if (at !== all) throw new Error(); return out;
   })();
   // A page the browser kept from before an update does not fit the new files: fetch the new page, past the browser's copy, and open that.
   const renew = async () => {
-    const r = await real(location.pathname, { cache: "reload" }), v = r.ok && /data\.bin\?v=(\w+)/.exec(await r.text())?.[1]; if (!v || v === "ef32f9f239b0") return false;
+    const r = await real(location.pathname, { cache: "reload" }), v = r.ok && /data\.bin\?v=(\w+)/.exec(await r.text())?.[1]; if (!v || v === "840fa1d7d30a") return false;
     try { if (sessionStorage.renewed === v) return false; sessionStorage.renewed = v; } catch { return false; } // once, never in a circle
     location.reload(); return true;
   };
@@ -72,19 +72,13 @@
   // On the open site the server gives the key itself (site.json, never in the repository): everyone gets in, and Admin asks for the password.
   const back = t => { $("b").disabled = false; $("bar").hidden = true; say(t, true); };
   const fetched = async () => { try { return await load(); } catch { locked = null; if (await renew().catch(() => false)) { say("The workbench was updated. One moment…"); return null; } back("It could not be fetched. Check the internet connection and try again."); return null; } };
-  // The chinuk-pipa sign table (CC BY 4.0, credited in open/CREDITS.md) lies beside data.bin as plain files, never sealed in it.
-  // It is fetched once the workbench is unlocked; a file that fails or takes longer than 15 seconds is skipped, and without it the
-  // workbench simply has no sign table.
-  const OPEN = ["signs.json", "brief_forms.json", "DATA_LICENSE.md", "CITATION.cff", "LICENSE"]; // the names, written in when the site is built
-  const soon = () => typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(15000) } : {};
-  const openData = async () => (await Promise.all(OPEN.map(n => real("open/chinuk-pipa/" + encodeURIComponent(n) + "?v=ef32f9f239b0", soon()).then(r => r.ok ? r.arrayBuffer() : null).then(d => d && [n, d]).catch(() => null)))).filter(Boolean);
   const unseal = async (d, key) => crypto.subtle.decrypt({ name: "AES-GCM", iv: d.subarray(16, 28) }, key, d.subarray(28));
   const begin = (bundle, master) => navigator.locks.request(NAME, { ifAvailable: true }, async lock => {
     if (!lock) return back("The workbench is already open in another tab. Use that one, or close it first.");
     try {
       if (failed) throw new Error(failed);
       $("bar").removeAttribute("value"); say("Starting the workbench…");
-      const plain = await openData(), app = await ask("start", { bundle, master, open: plain }, [bundle, ...plain.map(f => f[1])]), page = (book = app.book, new DOMParser()).parseFromString(app.html, "text/html");
+      const app = await ask("start", { bundle, master }, [bundle]), page = (book = app.book, new DOMParser()).parseFromString(app.html, "text/html");
       page.querySelectorAll("script,link").forEach(x => x.remove()); $("gate").remove();
       document.title = page.title; document.head.append(Object.assign(document.createElement("style"), { textContent: app.css }));
       document.body.className = page.body.className; document.body.replaceChildren(...page.body.childNodes);
