@@ -3,7 +3,7 @@ import { loadPyodide } from "./py-c16964f50a5d/pyodide.mjs";
 const ready = (async () => { const py = await loadPyodide({ indexURL: new URL("./py-c16964f50a5d/", import.meta.url).href }); await py.loadPackage(["numpy", "scipy", "pillow", "lxml", "typing-extensions"]); return py; })();
 ready.then(() => postMessage({ note: "python" }), e => postMessage({ note: "failed", text: String(e) }));
 
-const MARK = new TextEncoder().encode("1d4921816744");
+const MARK = new TextEncoder().encode("97714479ab82");
 const PROGRAM = `
 import sys, io, os
 sys.path[:0] = ["/app/site", "/app"]
@@ -72,7 +72,7 @@ const jobs = {
     } catch (e) { throw new Error("the changes kept in this browser could not be read (" + e + "). They have not been altered."); }
     py.globals.set("MASTER", typeof master === "string" ? master : ""); py.runPython(PROGRAM); call = py.globals.get("handle"); changed = py.globals.get("changed"); forget = py.globals.get("forget");
     const web = n => py.FS.readFile("/app/web/" + n, { encoding: "utf8" });
-    return { html: web("index.html"), css: web("style.css"), js: ["say.js", "app.js", "show.js", "film.js", "link.js", "sources.js"].map((f, i) => i ? web(f).replace(/^"use strict";/, "") : web(f)).join("\n"), book: JSON.parse(py.FS.readFile("/app/book.json", { encoding: "utf8" })), unkept };
+    return { html: web("index.html"), css: web("style.css"), js: ["theme.js", "say.js", "app.js", "show.js", "film.js", "link.js", "learn.js", "sources.js"].map((f, i) => i ? web(f).replace(/^"use strict";/, "") : web(f)).join("\n"), book: JSON.parse(py.FS.readFile("/app/book.json", { encoding: "utf8" })), unkept };
   },
   async pages({ files }) { for (const [n, data] of files) py.FS.writeFile(`/app/cpw/book/${n.padStart(3, "0")}.webp`, new Uint8Array(data)); return {}; }, // for the copy the reader can download
   async warm() { py.runPython("srv.warm()"); await save(); return {}; },
