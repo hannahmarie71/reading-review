@@ -3,7 +3,7 @@ import { loadPyodide } from "./py-c16964f50a5d/pyodide.mjs";
 const ready = (async () => { const py = await loadPyodide({ indexURL: new URL("./py-c16964f50a5d/", import.meta.url).href }); await py.loadPackage(["numpy", "scipy", "pillow", "lxml", "typing-extensions"]); return py; })();
 ready.then(() => postMessage({ note: "python" }), e => postMessage({ note: "failed", text: String(e) }));
 
-const MARK = new TextEncoder().encode("840fa1d7d30a");
+const MARK = new TextEncoder().encode("1d4921816744");
 const PROGRAM = `
 import sys, io, os
 sys.path[:0] = ["/app/site", "/app"]
@@ -51,8 +51,12 @@ async function save() {
   } catch (e) { const p = py.toPy(paths); forget(p); p.destroy(); postMessage({ note: "unkept", text: String(e) }); }
 }
 const jobs = {
-  async start({ bundle, master }) {
+  async start({ bundle, master, open: plain }) {
     py = await ready; py.unpackArchive(bundle, "zip", { extractDir: "/" });
+    for (const [n, data] of plain || []) { // the sign table, fetched beside data.bin: where cpw looks for it (<app root>/third_party/chinuk-pipa)
+      if (!/^[\w-]+(\.[\w-]+)*$/.test(n)) continue; // a plain file name, never a path
+      py.FS.mkdirTree("/app/third_party/chinuk-pipa"); py.FS.writeFile("/app/third_party/chinuk-pipa/" + n, new Uint8Array(data));
+    }
     let unkept = typeof indexedDB === "undefined";
     for (let n = 0; !unkept && !base; n++) try { base = await open(); } catch (e) { // never go on without looking: saving later would write over the reader's work
       if (n < 4) { await new Promise(r => setTimeout(r, 300 * 2 ** n)); continue; }
@@ -68,7 +72,7 @@ const jobs = {
     } catch (e) { throw new Error("the changes kept in this browser could not be read (" + e + "). They have not been altered."); }
     py.globals.set("MASTER", typeof master === "string" ? master : ""); py.runPython(PROGRAM); call = py.globals.get("handle"); changed = py.globals.get("changed"); forget = py.globals.get("forget");
     const web = n => py.FS.readFile("/app/web/" + n, { encoding: "utf8" });
-    return { html: web("index.html"), css: web("style.css"), js: ["say.js", "app.js", "show.js", "film.js", "link.js"].map((f, i) => i ? web(f).replace(/^"use strict";/, "") : web(f)).join("\n"), book: JSON.parse(py.FS.readFile("/app/book.json", { encoding: "utf8" })), unkept };
+    return { html: web("index.html"), css: web("style.css"), js: ["say.js", "app.js", "show.js", "film.js", "link.js", "sources.js"].map((f, i) => i ? web(f).replace(/^"use strict";/, "") : web(f)).join("\n"), book: JSON.parse(py.FS.readFile("/app/book.json", { encoding: "utf8" })), unkept };
   },
   async pages({ files }) { for (const [n, data] of files) py.FS.writeFile(`/app/cpw/book/${n.padStart(3, "0")}.webp`, new Uint8Array(data)); return {}; }, // for the copy the reader can download
   async warm() { py.runPython("srv.warm()"); await save(); return {}; },
